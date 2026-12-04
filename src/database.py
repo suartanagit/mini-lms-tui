@@ -52,6 +52,29 @@ CREATE TABLE IF NOT EXISTS progres (
 """
 
 
+DATA_CONTOH = {
+    "pengguna": [
+        ("I01", "Dr. Sari", "sari@kampus.ac.id", "instruktur", "Python"),
+        ("I02", "Pak Adi", "adi@kampus.ac.id", "instruktur", "Basis Data"),
+        ("2301", "Budi", "budi@mail.com", "mahasiswa", None),
+        ("2302", "Ani", "ani@mail.com", "mahasiswa", None),
+        ("2303", "Caca", "caca@mail.com", "mahasiswa", None),
+    ],
+    "course": [
+        ("PBO-01", "Pemrograman Berorientasi Objek", 2, 1),
+        ("BD-01", "Basis Data Dasar", 30, 2),
+    ],
+    "modul": [(1, "Pengantar"), (1, "Dasar OOP"), (2, "Pengantar")],
+    "konten": [
+        (2, "video", "Pengenalan Class", 12, None, None, None),
+        (2, "kuis", "Kuis Class", None, 10, None, 70),
+        (2, "tugas", "Tugas Inheritance", None, None, "2026-12-20", 75),
+        (3, "video", "Apa itu Basis Data", 15, None, None, None),
+    ],
+    "pendaftaran": [(1, 3), (1, 4)],
+}
+
+
 class Database:
     """Mengelola lokasi file dan koneksi SQLite."""
 
@@ -72,6 +95,17 @@ class Database:
         conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
-    def inisialisasi(self):
+    def inisialisasi(self, data_contoh=False):
         with closing(self.koneksi()) as conn, conn:
             conn.executescript(SKEMA)
+            if data_contoh:
+                self._isi_data_contoh(conn)
+
+    @staticmethod
+    def _isi_data_contoh(conn):
+        conn.executemany("INSERT INTO pengguna (kode, nama, email, peran, keahlian) VALUES (?, ?, ?, ?, ?)", DATA_CONTOH["pengguna"])
+        conn.executemany("INSERT INTO course (kode, judul, kapasitas, instruktur_id) VALUES (?, ?, ?, ?)", DATA_CONTOH["course"])
+        conn.executemany("INSERT INTO modul (course_id, judul) VALUES (?, ?)", DATA_CONTOH["modul"])
+        conn.executemany("INSERT INTO konten (modul_id, tipe, judul, durasi_menit, jumlah_soal, deadline, nilai_lulus) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)", DATA_CONTOH["konten"])
+        conn.executemany("INSERT INTO pendaftaran (course_id, mahasiswa_id) VALUES (?, ?)", DATA_CONTOH["pendaftaran"])
