@@ -41,3 +41,38 @@ class CourseRepository(BaseRepository):
 
     def hapus(self, id_):
         self._hapus_by_id(id_)
+
+
+class ModulRepository(BaseRepository):
+    @property
+    def tabel(self):
+        return "modul"
+
+    @staticmethod
+    def _ke_objek(baris):
+        return Modul(baris["judul"], course_id=baris["course_id"], id_=baris["id"])
+
+    def tambah(self, modul):
+        id_, _ = self._tulis("INSERT INTO modul (course_id, judul) VALUES (?, ?)", (modul.course_id, modul.judul))
+        modul.id = id_
+        return modul
+
+    def ambil_semua(self):
+        return [self._ke_objek(b) for b in self._baca("SELECT * FROM modul ORDER BY id")]
+
+    def ambil_by_course(self, course_id):
+        return [self._ke_objek(b) for b in self._baca("SELECT * FROM modul WHERE course_id = ? ORDER BY id", (course_id,))]
+
+    def ambil_by_id(self, id_):
+        baris = self._baca_satu("SELECT * FROM modul WHERE id = ?", (id_,))
+        if baris is None:
+            raise DataTidakDitemukanError("modul", id_)
+        return self._ke_objek(baris)
+
+    def ubah(self, modul):
+        _, jumlah = self._tulis("UPDATE modul SET judul = ? WHERE id = ?", (modul.judul, modul.id))
+        if jumlah == 0:
+            raise DataTidakDitemukanError("modul", modul.id)
+
+    def hapus(self, id_):
+        self._hapus_by_id(id_)
