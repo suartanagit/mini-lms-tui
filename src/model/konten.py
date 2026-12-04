@@ -88,3 +88,84 @@ class Konten(ABC):
 
     def __str__(self):
         return f"[{self.tipe}] {self.judul} - {self.deskripsi()}"
+
+
+class Video(Konten):
+    def __init__(self, judul, durasi_menit, modul_id=None, id_=None):
+        super().__init__(judul, modul_id, id_)
+        self.__durasi = None
+        self.durasi_menit = durasi_menit
+
+    @property
+    def durasi_menit(self):
+        return self.__durasi
+
+    @durasi_menit.setter
+    def durasi_menit(self, nilai):
+        self.__durasi = _angka_positif("durasi_menit", nilai)
+
+    @property
+    def tipe(self):
+        return "video"
+
+    def deskripsi(self):  # override
+        return f"{self.durasi_menit} menit"
+
+    def kolom_spesifik(self):  # override
+        return {"durasi_menit": self.durasi_menit, "jumlah_soal": None, "deadline": None, "nilai_lulus": None}
+
+
+class Kuis(DapatDinilaiMixin, Konten):
+    def __init__(self, judul, jumlah_soal, nilai_lulus, modul_id=None, id_=None):
+        super().__init__(judul, modul_id, id_)
+        self.__jumlah_soal = None
+        self.jumlah_soal = jumlah_soal
+        self.nilai_lulus = nilai_lulus
+
+    @property
+    def jumlah_soal(self):
+        return self.__jumlah_soal
+
+    @jumlah_soal.setter
+    def jumlah_soal(self, nilai):
+        self.__jumlah_soal = _angka_positif("jumlah_soal", nilai)
+
+    @property
+    def tipe(self):
+        return "kuis"
+
+    def deskripsi(self):  # override
+        return f"{self.jumlah_soal} soal, lulus >= {self.nilai_lulus}"
+
+    def kolom_spesifik(self):  # override
+        return {"durasi_menit": None, "jumlah_soal": self.jumlah_soal, "deadline": None, "nilai_lulus": self.nilai_lulus}
+
+
+class Tugas(DapatDinilaiMixin, Konten):
+    def __init__(self, judul, deadline, nilai_lulus, modul_id=None, id_=None):
+        super().__init__(judul, modul_id, id_)
+        self._deadline = None
+        self.deadline = deadline
+        self.nilai_lulus = nilai_lulus
+
+    @property
+    def deadline(self):
+        return self._deadline
+
+    @deadline.setter
+    def deadline(self, nilai):
+        try:
+            datetime.strptime(nilai, "%Y-%m-%d")
+        except (TypeError, ValueError) as e:
+            raise DataTidakValidError("deadline", nilai, "format harus YYYY-MM-DD") from e
+        self._deadline = nilai
+
+    @property
+    def tipe(self):
+        return "tugas"
+
+    def deskripsi(self):  # override
+        return f"deadline {self.deadline}, lulus >= {self.nilai_lulus}"
+
+    def kolom_spesifik(self):  # override
+        return {"durasi_menit": None, "jumlah_soal": None, "deadline": self.deadline, "nilai_lulus": self.nilai_lulus}
