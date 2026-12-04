@@ -73,3 +73,25 @@ class Pengguna(ABC):
 
     def __hash__(self):
         return hash((self.peran(), self.kode))
+
+
+class Instruktur(Pengguna):
+    def __init__(self, kode, nama, email, keahlian="", id_=None):
+        super().__init__(kode, nama, email, id_)
+        self._keahlian = keahlian or ""
+
+    @property
+    def keahlian(self):
+        return self._keahlian
+
+    @keahlian.setter
+    def keahlian(self, nilai):
+        self._keahlian = (nilai or "").strip()
+
+    def peran(self):  # override
+        return "instruktur"
+
+
+class Mahasiswa(Pengguna):
+    def peran(self):  # override
+        return "mahasiswa"
