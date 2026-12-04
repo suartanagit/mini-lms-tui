@@ -46,3 +46,39 @@ class CourseService:
 
     def hapus_course(self, course_id):
         self._course_repo.hapus(course_id)
+
+    # ---- modul ----
+    def tambah_modul(self, course_id, judul):
+        self._course_repo.ambil_by_id(course_id)          # memastikan course ada
+        return self._modul_repo.tambah(Modul(judul, course_id=course_id))
+
+    def ubah_modul(self, modul_id, judul):
+        modul = self._modul_repo.ambil_by_id(modul_id)
+        modul.judul = judul
+        self._modul_repo.ubah(modul)
+        return modul
+
+    def hapus_modul(self, modul_id):
+        self._modul_repo.hapus(modul_id)
+
+    # ---- konten ----
+    def tambah_konten(self, modul_id, tipe, judul, **kolom):
+        self._modul_repo.ambil_by_id(modul_id)            # memastikan modul ada
+        konten = Konten.buat(tipe, judul, modul_id=modul_id, **kolom)
+        return self._konten_repo.tambah(konten)
+
+    def ambil_konten(self, konten_id):
+        return self._konten_repo.ambil_by_id(konten_id)
+
+    def ubah_konten(self, konten_id, judul=None, **kolom):
+        konten = self._konten_repo.ambil_by_id(konten_id)
+        if judul:
+            konten.judul = judul
+        for nama, nilai in kolom.items():
+            if nilai is not None and hasattr(konten, nama):
+                setattr(konten, nama, nilai)
+        self._konten_repo.ubah(konten)
+        return konten
+
+    def hapus_konten(self, konten_id):
+        self._konten_repo.hapus(konten_id)
