@@ -49,3 +49,16 @@ class BaseRepository(ABC):
             self._terjemahkan_integritas(sql, e)
         except sqlite3.Error as e:
             raise RepositoriError("tulis", str(e)) from e
+
+    def _terjemahkan_integritas(self, sql, e):
+        pesan = str(e)
+        if "UNIQUE" in pesan:
+            raise DataDuplikatError(self.tabel, pesan.split(":")[-1].strip().split(".")[-1]) from e
+        if "FOREIGN KEY" in pesan and sql.lstrip().upper().startswith("DELETE"):
+            raise DataMasihDipakaiError(self.tabel) from e
+        raise DataTidakValidError(self.tabel, None, f"melanggar aturan database ({pesan})") from e
+
+    def _hapus_by_id(self, id_):
+        _, jumlah = self._tulis(f"DELETE FROM {self.tabel} WHERE id = ?", (id_,))
+        if jumlah == 0:
+            raise DataTidakDitemukanError(self.tabel, id_)
