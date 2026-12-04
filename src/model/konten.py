@@ -86,6 +86,18 @@ class Konten(ABC):
     def kolom_spesifik(self):
         """Nilai kolom khusus tiap tipe untuk disimpan di database."""
 
+    @classmethod
+    def buat(cls, tipe, judul, modul_id=None, id_=None, durasi_menit=None,
+             jumlah_soal=None, deadline=None, nilai_lulus=None):
+        """Alternative constructor (factory) berdasarkan nama tipe."""
+        if tipe == "video":
+            return Video(judul, durasi_menit, modul_id, id_)
+        if tipe == "kuis":
+            return Kuis(judul, jumlah_soal, nilai_lulus, modul_id, id_)
+        if tipe == "tugas":
+            return Tugas(judul, deadline, nilai_lulus, modul_id, id_)
+        raise DataTidakValidError("tipe", tipe, "harus video, kuis, atau tugas")
+        
     def __str__(self):
         return f"[{self.tipe}] {self.judul} - {self.deskripsi()}"
 
