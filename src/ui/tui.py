@@ -44,6 +44,7 @@ class AplikasiTUI:
             "2": ("Kelola Course", self.menu_course),
             "3": ("Kelola Modul & Konten", self.menu_konten),
             "4": ("Pendaftaran Course", self.menu_pendaftaran),
+            "5": ("Progres Belajar", self.menu_progres),
         }
         self.console.print("[bold green]Selamat datang di Mini LMS[/]")
         while True:
@@ -238,3 +239,35 @@ class AplikasiTUI:
         if Confirm.ask("Progres mahasiswa di course ini ikut dihapus. Yakin?", console=self.console):
             self._belajar.batalkan_pendaftaran(course_id, mahasiswa_id)
             self._sukses("pendaftaran dibatalkan")            
+
+    # ------------------------------------------------------------ progres
+    def menu_progres(self):
+        self._submenu("PROGRES BELAJAR", {
+            "1": ("Lihat progres mahasiswa di course", self.lihat_progres),
+            "2": ("Selesaikan konten", self.selesaikan_konten),
+            "3": ("Reset progres konten", self.reset_progres),
+        })
+
+    def lihat_progres(self):
+        mahasiswa_id = self._id("ID mahasiswa")
+        mahasiswa, course, daftar, persen = self._belajar.lihat_progres(mahasiswa_id, self._id("ID course"))
+        tabel = Table(title=escape(f"Progres {mahasiswa.nama} di {course.kode}"))
+        for kolom in ("ID Konten", "Tipe", "Judul", "Status", "Nilai"):
+            tabel.add_column(kolom)
+        for p in daftar:
+            tabel.add_row(str(p.konten.id), p.konten.tipe, escape(p.konten.judul), p.status,
+                          "-" if p.nilai is None else str(p.nilai))
+        self.console.print(tabel)
+        self.console.print(f"Penyelesaian course: [bold]{persen:.1f}%[/]")
+
+    def selesaikan_konten(self):
+        mahasiswa_id = self._id("ID mahasiswa")
+        konten_id = self._id("ID konten")
+        nilai = self._angka("Nilai 0-100 (kosongkan untuk video)", "nilai")
+        p = self._belajar.selesaikan_konten(mahasiswa_id, konten_id, nilai)
+        self._sukses(f"{p}")
+
+    def reset_progres(self):
+        mahasiswa_id = self._id("ID mahasiswa")
+        p = self._belajar.reset_progres(mahasiswa_id, self._id("ID konten"))
+        self._sukses(f"progres direset: {p}")
