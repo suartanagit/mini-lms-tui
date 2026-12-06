@@ -39,7 +39,9 @@ class AplikasiTUI:
             self.console.print(f"[bold red]Gagal:[/] {escape(str(e))}")
 
     def jalankan(self):
-        opsi = {}
+        opsi = {
+            "1": ("Kelola Pengguna", self.menu_pengguna),
+        }
         self.console.print("[bold green]Selamat datang di Mini LMS[/]")
         while True:
             pilihan = self._tampil_menu("MINI LMS - MENU UTAMA", opsi, "Keluar")
@@ -77,3 +79,45 @@ class AplikasiTUI:
 
     def _sukses(self, pesan):
         self.console.print(f"[bold green]Berhasil:[/] {escape(str(pesan))}")
+
+    # ------------------------------------------------------------ pengguna
+    def menu_pengguna(self):
+        self._submenu("KELOLA PENGGUNA", {
+            "1": ("Lihat semua pengguna", self.lihat_pengguna),
+            "2": ("Tambah pengguna", self.tambah_pengguna),
+            "3": ("Ubah pengguna", self.ubah_pengguna),
+            "4": ("Hapus pengguna", self.hapus_pengguna),
+        })
+
+    def _tabel_pengguna(self, daftar, judul="Daftar Pengguna"):
+        tabel = Table(title=judul)
+        for kolom in ("ID", "Kode", "Nama", "Email", "Peran", "Keahlian"):
+            tabel.add_column(kolom)
+        for p in daftar:
+            tabel.add_row(str(p.id), escape(p.kode), escape(p.nama), escape(p.email), p.peran(),
+                          escape(p.keahlian) if isinstance(p, Instruktur) else "-")
+        self.console.print(tabel)
+
+    def lihat_pengguna(self):
+        self._tabel_pengguna(self._pengguna.daftar())
+
+    def tambah_pengguna(self):
+        peran = Prompt.ask("Peran", choices=["instruktur", "mahasiswa"], console=self.console)
+        kode = self._teks("Kode (NIM/ID)")
+        nama = self._teks("Nama")
+        email = self._teks("Email")
+        keahlian = self._teks("Keahlian", wajib=False) if peran == "instruktur" else ""
+        p = self._pengguna.tambah(peran, kode, nama, email, keahlian)
+        self._sukses(f"pengguna {p.nama} ditambahkan dengan id {p.id}")
+
+    def ubah_pengguna(self):
+        id_ = self._id("ID pengguna")
+        p = self._pengguna.ubah(id_, self._teks("Nama baru", False), self._teks("Email baru", False),
+                                self._teks("Keahlian baru (instruktur)", False))
+        self._sukses(f"pengguna {p.nama} diperbarui")
+
+    def hapus_pengguna(self):
+        id_ = self._id("ID pengguna")
+        if Confirm.ask("Yakin hapus?", console=self.console):
+            self._pengguna.hapus(id_)
+            self._sukses(f"pengguna {id_} dihapus")
