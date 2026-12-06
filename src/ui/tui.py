@@ -43,6 +43,7 @@ class AplikasiTUI:
             "1": ("Kelola Pengguna", self.menu_pengguna),
             "2": ("Kelola Course", self.menu_course),
             "3": ("Kelola Modul & Konten", self.menu_konten),
+            "4": ("Pendaftaran Course", self.menu_pendaftaran),
         }
         self.console.print("[bold green]Selamat datang di Mini LMS[/]")
         while True:
@@ -213,3 +214,27 @@ class AplikasiTUI:
         if Confirm.ask("Yakin hapus?", console=self.console):
             self._course.hapus_konten(id_)
             self._sukses(f"konten {id_} dihapus")
+
+    # ------------------------------------------------------------ pendaftaran
+    def menu_pendaftaran(self):
+        self._submenu("PENDAFTARAN COURSE", {
+            "1": ("Daftarkan mahasiswa ke course", self.daftar_course),
+            "2": ("Lihat peserta course", self.lihat_peserta),
+            "3": ("Batalkan pendaftaran", self.batalkan_pendaftaran),
+        })
+
+    def daftar_course(self):
+        course_id = self._id("ID course")
+        mahasiswa, course = self._belajar.daftar_course(course_id, self._id("ID mahasiswa"))
+        self._sukses(f"{mahasiswa.nama} terdaftar di course {course.kode}")
+
+    def lihat_peserta(self):
+        course, peserta = self._belajar.daftar_peserta(self._id("ID course"))
+        self._tabel_pengguna(peserta, escape(f"Peserta {course}"))
+
+    def batalkan_pendaftaran(self):
+        course_id = self._id("ID course")
+        mahasiswa_id = self._id("ID mahasiswa")
+        if Confirm.ask("Progres mahasiswa di course ini ikut dihapus. Yakin?", console=self.console):
+            self._belajar.batalkan_pendaftaran(course_id, mahasiswa_id)
+            self._sukses("pendaftaran dibatalkan")            
