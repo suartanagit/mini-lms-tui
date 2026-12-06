@@ -41,6 +41,8 @@ class AplikasiTUI:
     def jalankan(self):
         opsi = {
             "1": ("Kelola Pengguna", self.menu_pengguna),
+            "2": ("Kelola Course", self.menu_course),
+            "3": ("Kelola Modul & Konten", self.menu_konten),
         }
         self.console.print("[bold green]Selamat datang di Mini LMS[/]")
         while True:
@@ -121,3 +123,93 @@ class AplikasiTUI:
         if Confirm.ask("Yakin hapus?", console=self.console):
             self._pengguna.hapus(id_)
             self._sukses(f"pengguna {id_} dihapus")
+
+    # ------------------------------------------------------------ course
+    def menu_course(self):
+        self._submenu("KELOLA COURSE", {
+            "1": ("Lihat semua course", self.lihat_course),
+            "2": ("Tambah course", self.tambah_course),
+            "3": ("Ubah course", self.ubah_course),
+            "4": ("Hapus course", self.hapus_course),
+            "5": ("Lihat detail course (modul & konten)", self.detail_course),
+        })
+
+    def lihat_course(self):
+        tabel = Table(title="Daftar Course")
+        for kolom in ("ID", "Kode", "Judul", "Peserta", "Instruktur (id)"):
+            tabel.add_column(kolom)
+        for c in self._course.daftar_course():
+            tabel.add_row(str(c.id), escape(c.kode), escape(c.judul), f"{c.jumlah_peserta}/{c.kapasitas}", str(c.instruktur_id))
+        self.console.print(tabel)
+
+    def tambah_course(self):
+        instruktur_id = self._id("ID instruktur")
+        kode = self._teks("Kode course")
+        judul = self._teks("Judul course")
+        kapasitas = self._angka("Kapasitas", "kapasitas", wajib=True)
+        c = self._course.buat_course(instruktur_id, kode, judul, kapasitas)
+        self._sukses(f"course {c.kode} dibuat dengan id {c.id} (modul 'Pengantar' otomatis dibuat)")
+
+    def ubah_course(self):
+        id_ = self._id("ID course")
+        c = self._course.ubah_course(id_, self._teks("Judul baru", False), self._angka("Kapasitas baru", "kapasitas"))
+        self._sukses(f"course {c.kode} diperbarui")
+
+    def hapus_course(self):
+        id_ = self._id("ID course")
+        if Confirm.ask("Menghapus course juga menghapus modul, konten, dan pendaftarannya. Yakin?", console=self.console):
+            self._course.hapus_course(id_)
+            self._sukses(f"course {id_} dihapus")
+
+    def detail_course(self):
+        course, instruktur = self._course.detail_course(self._id("ID course"))
+        pohon = Tree(f"[bold]{escape(str(course))}[/]  (pengampu: {escape(instruktur.nama)})")
+        for modul in course.daftar_modul:
+            cabang = pohon.add(f"[cyan]Modul {modul.id}: {escape(modul.judul)}[/]")
+            for konten in modul.daftar_konten:
+                cabang.add(f"({konten.id}) {escape(str(konten))}")      # __str__ memanggil deskripsi() milik subclass
+        self.console.print(pohon)
+
+    # ------------------------------------------------------------ modul & konten
+    def menu_konten(self):
+        self._submenu("KELOLA MODUL & KONTEN", {
+            "1": ("Tambah modul", self.tambah_modul),
+            "2": ("Ubah modul", self.ubah_modul),
+            "3": ("Hapus modul", self.hapus_modul),
+            "4": ("Tambah konten (video/kuis/tugas)", self.tambah_konten),
+            "5": ("Ubah konten", self.ubah_konten),
+            "6": ("Hapus konten", self.hapus_konten),
+        })
+
+    def tambah_modul(self):
+        m = self._course.tambah_modul(self._id("ID course"), self._teks("Judul modul"))
+        self._sukses(f"modul '{m.judul}' ditambahkan dengan id {m.id}")
+
+    def ubah_modul(self):
+        m = self._course.ubah_modul(self._id("ID modul"), self._teks("Judul baru"))
+        self._sukses(f"modul diubah menjadi '{m.judul}'")
+
+    def hapus_modul(self):
+        id_ = self._id("ID modul")
+        if Confirm.ask("Menghapus modul juga menghapus kontennya. Yakin?", console=self.console):
+            self._course.hapus_modul(id_)
+            self._sukses(f"modul {id_} dihapus")
+
+    def tambah_konten(self):
+        modul_id = self._id("ID modul")
+        tipe = Prompt.ask("Tipe konten", choices=["video", "kuis", "tugas"], console=self.console)
+        judul = self._teks("Judul konten")
+        k = self._course.tambah_konten(modul_id, tipe, judul, **self._spesifik(tipe, wajib=True))
+        self._sukses(f"konten {k} ditambahkan dengan id {k.id}")
+
+    def ubah_konten(self):
+        konten = self._course.ambil_konten(self._id("ID konten"))
+        judul = self._teks("Judul baru", False)
+        k = self._course.ubah_konten(konten.id, judul, **self._spesifik(konten.tipe, wajib=False))
+        self._sukses(f"konten diperbarui: {k}")
+
+    def hapus_konten(self):
+        id_ = self._id("ID konten")
+        if Confirm.ask("Yakin hapus?", console=self.console):
+            self._course.hapus_konten(id_)
+            self._sukses(f"konten {id_} dihapus")
