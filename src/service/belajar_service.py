@@ -46,3 +46,38 @@ class BelajarService:
         self._pastikan_terdaftar(course, mahasiswa)
         self._progres.hapus_by_mahasiswa_course(mahasiswa_id, course_id)
         self._pendaftaran.hapus_pasangan(course_id, mahasiswa_id)
+
+    # ---- progres ----
+    def lihat_progres(self, mahasiswa_id, course_id):
+        mahasiswa = self._ambil_mahasiswa(mahasiswa_id)
+        course = self._course.ambil_by_id(course_id)
+        self._pastikan_terdaftar(course, mahasiswa)
+        self._progres.buat_yang_belum_ada(mahasiswa_id, course_id)
+        daftar = self._progres.ambil_by_mahasiswa_course(mahasiswa_id, course_id)
+        return mahasiswa, course, daftar, self.persentase(daftar)
+
+    @staticmethod
+    def persentase(daftar_progres):
+        if not daftar_progres:
+            return 0.0
+        return 100 * sum(1 for p in daftar_progres if p.selesai) / len(daftar_progres)
+
+    def _progres_konten(self, mahasiswa_id, konten_id):
+        mahasiswa = self._ambil_mahasiswa(mahasiswa_id)
+        konten = self._konten.ambil_by_id(konten_id)
+        course = self._course.ambil_by_id(self._modul.ambil_by_id(konten.modul_id).course_id)
+        self._pastikan_terdaftar(course, mahasiswa)
+        self._progres.buat_yang_belum_ada(mahasiswa_id, course.id)
+        return self._progres.ambil_by_mahasiswa_konten(mahasiswa_id, konten_id)
+
+    def selesaikan_konten(self, mahasiswa_id, konten_id, nilai=None):
+        progres = self._progres_konten(mahasiswa_id, konten_id)
+        progres.selesaikan(nilai)
+        self._progres.ubah(progres)
+        return progres
+
+    def reset_progres(self, mahasiswa_id, konten_id):
+        progres = self._progres_konten(mahasiswa_id, konten_id)
+        progres.reset()
+        self._progres.ubah(progres)
+        return progres
