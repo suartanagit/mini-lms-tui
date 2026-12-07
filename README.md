@@ -78,8 +78,20 @@ Aturan antarlayer: TUI hanya memanggil service; service berisi aturan bisnis dan
 
 
 ## c. Struktur Basis Data
+Basis data: **SQLite** (`data/lms.db`), dibuat oleh `scripts/init_db.py` atau otomatis saat aplikasi pertama kali dijalankan. Foreign key diaktifkan lewat `PRAGMA foreign_keys = ON`.
 
-_(menyusul)_
+![ERD Database](docs/diagram/erd-database.png)
+
+| Tabel | Kolom | Keterangan |
+|---|---|---|
+| `pengguna` | `id` PK, `kode` UNIQUE, `nama`, `email` UNIQUE, `peran` (instruktur/mahasiswa), `keahlian` | Satu tabel untuk dua peran, dibedakan kolom `peran` |
+| `course` | `id` PK, `kode` UNIQUE, `judul`, `kapasitas` (> 0), `instruktur_id` FK → `pengguna` | Instruktur tidak dapat dihapus selagi masih mengampu course |
+| `modul` | `id` PK, `course_id` FK → `course` (CASCADE), `judul` | Terhapus bersama course |
+| `konten` | `id` PK, `modul_id` FK → `modul` (CASCADE), `tipe` (video/kuis/tugas), `judul`, `durasi_menit`, `jumlah_soal`, `deadline`, `nilai_lulus` | Kolom khusus bernilai NULL jika tidak relevan untuk tipenya |
+| `pendaftaran` | `id` PK, `course_id` FK (CASCADE), `mahasiswa_id` FK (CASCADE), UNIQUE(`course_id`, `mahasiswa_id`) | Tabel penghubung course dan mahasiswa |
+| `progres` | `id` PK, `mahasiswa_id` FK (CASCADE), `konten_id` FK (CASCADE), `status` (belum/selesai/ulang), `nilai` (0-100 atau NULL), UNIQUE(`mahasiswa_id`, `konten_id`) | Progres dicatat per konten |
+
+Seluruh query memakai parameter (`?`), sehingga aman dari SQL injection dan masalah tanda kutip pada data seperti `O'Brien`.
 
 ## d. Daftar Fitur dan Tangkapan Layar
 
