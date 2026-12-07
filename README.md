@@ -132,7 +132,26 @@ Seluruh query memakai parameter (`?`), sehingga aman dari SQL injection dan masa
 
 ## e. Pembagian Tugas Anggota
 
-_(menyusul)_
+| Nama Anggota | Pekerjaan                                                                                                                                         | File yang Dikerjakan                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Suartana     | Membuat repository GitHub, struktur folder, dan commit awal; menambahkan Pasek dan Siva sebagai collaborator; me-review dan me-merge pull request | `.gitignore`, `requirements.txt`                                                                    |
+|              | Menyusun hierarki custom exception (`LMSError` dan 9 turunannya)                                                                                  | `src/exceptions.py`                                                                                 |
+|              | Membuat skema 6 tabel SQLite, koneksi database, dan data contoh                                                                                   | `src/database.py`, `scripts/init_db.py`                                                             |
+|              | Membuat `BaseRepository` abstrak: query berparameter dan penerjemah error `sqlite3` menjadi custom exception                                      | `src/repository/base.py`                                                                            |
+|              | Membuat modul pengguna: `Pengguna` abstrak, `Instruktur`, `Mahasiswa`, CRUD tabel `pengguna`, dan aturan bisnis pengguna                          | `src/model/pengguna.py`, `src/repository/pengguna_repository.py`, `src/service/pengguna_service.py` |
+|              | Merakit repository, service, dan TUI (dependency injection) serta titik masuk program                                                             | `src/main.py`                                                                                       |
+|              | Menulis deskripsi aplikasi, instalasi, dan cara menjalankan di README                                                                             | `README.md` (bagian a dan f)                                                                        |
+| Pasek        | Membuat konten pembelajaran: `Konten` abstrak, `Video`, `Kuis`, `Tugas`, `DapatDinilaiMixin`, dan factory `Konten.buat()`                         | `src/model/konten.py`                                                                               |
+|              | Membuat `Course` dan `Modul` dengan validasi kapasitas dan judul                                                                                  | `src/model/course.py`                                                                               |
+|              | Membuat CRUD tabel `course`, `modul`, dan `konten` (memetakan baris database ke subclass yang tepat)                                              | `src/repository/course_repository.py`, `src/repository/konten_repository.py`                        |
+|              | Membuat pembuatan course (modul "Pengantar" otomatis dibuat), pengelolaan modul dan konten, serta detail course                                   | `src/service/course_service.py`                                                                     |
+|              | Menyusun daftar class beserta relasinya, hierarki exception, dan struktur basis data (diagram dan tabel)                                          | `README.md` (bagian b dan c), `docs/diagram/`                                                       |
+| Siva         | Membuat `Progres` dengan validasi nilai serta method `selesaikan()` dan `reset()`                                                                 | `src/model/progres.py`                                                                              |
+|              | Membuat CRUD tabel `pendaftaran` dan `progres`, termasuk pembuatan progres otomatis                                                               | `src/repository/pendaftaran_repository.py`, `src/repository/progres_repository.py`                  |
+|              | Membuat aturan pendaftaran (kapasitas dan duplikasi) dan perhitungan persentase penyelesaian                                                      | `src/service/belajar_service.py`                                                                    |
+|              | Membuat antarmuka `AplikasiTUI`: menu utama berulang, submenu, input, serta tampilan tabel, pohon, dan panel                                      | `src/ui/tui.py`                                                                                     |
+|              | Menyusun daftar fitur dan tangkapan layar                                                                                                         | `README.md` (bagian d), `docs/tangkapan_layar/`                                                     |
+
 
 ## f. Cara Instalasi dan Menjalankan Aplikasi
 Prasyarat: **Python 3.10 atau lebih baru**. SQLite sudah termasuk di Python (modul `sqlite3`).
