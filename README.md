@@ -29,6 +29,13 @@ Semua penolakan data dan pelanggaran aturan bisnis dilaporkan sebagai custom exc
 
 ## b. Daftar Class, Tanggung Jawab, dan Hubungan Antar-class
 ### Daftar class
+### Arsitektur layer
+
+![Arsitektur Layer](docs/diagram/arsitektur-layer.png)
+
+Aturan antarlayer: TUI hanya memanggil service; service berisi aturan bisnis dan memanggil repository; repository adalah satu-satunya tempat yang menulis SQL; model berisi data dan aturan validasi dan tidak mengenal database maupun tampilan. Hanya `ui/tui.py` yang memakai `console.print` dan input pengguna.
+
+### Daftar class
 
 | Layer | Class | Tanggung jawab | Berelasi dengan |
 |---|---|---|---|
@@ -49,6 +56,25 @@ Semua penolakan data dan pelanggaran aturan bisnis dilaporkan sebagai custom exc
 | service | `BelajarService` | Pendaftaran (kapasitas, duplikasi), progres, persentase penyelesaian | repository pendaftaran, progres, course, modul, konten, pengguna |
 | ui | `AplikasiTUI` | Menu berulang, input, dan tampilan (tabel, pohon, panel) memakai `rich` | tiga service |
 | - | `LMSError` dan turunannya | Hierarki custom exception | dimunculkan model, repository, service; ditangkap `AplikasiTUI` |
+
+### Relasi antar-class
+
+![Class Diagram](docs/diagram/class-diagram.png)
+
+### Hierarki custom exception
+
+| Exception | Induk | Dimunculkan saat |
+|---|---|---|
+| `LMSError` | `Exception` | base exception aplikasi |
+| `DataTidakValidError` | `LMSError`, `ValueError` | setter menolak data (kosong, format salah, di luar rentang) |
+| `DataTidakDitemukanError` | `LMSError` | id tidak ada di database |
+| `DataDuplikatError` | `LMSError` | melanggar kolom `UNIQUE` (kode atau email pengguna, kode course) |
+| `DataMasihDipakaiError` | `LMSError` | menghapus data yang masih dirujuk (misalnya instruktur yang masih mengampu course) |
+| `KapasitasPenuhError` | `LMSError` | mendaftar ke course yang sudah penuh |
+| `SudahTerdaftarError` | `LMSError` | mendaftar dua kali ke course yang sama |
+| `BelumTerdaftarError` | `LMSError` | mengakses progres atau batal daftar di course yang belum diikuti |
+| `NilaiDiperlukanError` | `LMSError` | menyelesaikan kuis atau tugas tanpa nilai |
+| `RepositoriError` | `LMSError` | error `sqlite3` lain yang tidak dikenali (dibungkus dengan `raise ... from`) |
 
 
 ## c. Struktur Basis Data
