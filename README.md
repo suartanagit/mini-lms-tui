@@ -95,7 +95,40 @@ Seluruh query memakai parameter (`?`), sehingga aman dari SQL injection dan masa
 
 ## d. Daftar Fitur dan Tangkapan Layar
 
-_(menyusul)_
+| No  | Fitur                          | Keterangan                                                                                            |
+| --- | ------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| 1   | Menu utama berulang            | Lima menu dan opsi keluar; input di luar pilihan ditolak dan diminta ulang                            |
+| 2   | Kelola pengguna (CRUD)         | Lihat, tambah, ubah, hapus; validasi email, kode, dan nama; deteksi kode atau email duplikat          |
+| 3   | Kelola course (CRUD)           | Lihat, tambah, ubah (judul dan kapasitas), hapus; detail course tampil sebagai pohon modul dan konten |
+| 4   | Kelola modul dan konten (CRUD) | Tambah, ubah, hapus modul; tambah, ubah, hapus konten video, kuis, dan tugas dengan validasi per tipe |
+| 5   | Pendaftaran course             | Daftar, lihat peserta, batal daftar; aturan kapasitas dan pendaftaran ganda                           |
+| 6   | Progres belajar                | Lihat progres, selesaikan konten, reset progres; persentase penyelesaian                              |
+| 7   | Penanganan kesalahan           | Semua pelanggaran ditampilkan sebagai pesan `Gagal:` dan program tetap berjalan                       |
+
+### Menu utama
+![Menu utama](docs/tangkapan_layar/01_menu_utama.png)
+
+### Kelola pengguna: tambah berhasil, kode duplikat, email tidak valid
+![Kelola pengguna](docs/tangkapan_layar/02_pengguna.png)
+
+### Kelola course: daftar course dan detail (modul serta konten)
+![Detail course](docs/tangkapan_layar/03_course_dan_detail.png)
+
+### Kelola modul dan konten: tambah, validasi, ubah, hapus
+![Modul dan konten](docs/tangkapan_layar/04_modul_dan_konten.png)
+
+### Pendaftaran: kapasitas penuh, pendaftaran ganda, pendaftaran berhasil
+![Pendaftaran](docs/tangkapan_layar/05_pendaftaran.png)
+
+### Progres belajar: menyelesaikan video, kuis (lulus), dan tugas (ulang)
+![Progres berhasil](docs/tangkapan_layar/06_progres_berhasil.png)
+
+### Progres belajar: nilai wajib, nilai tidak valid, belum terdaftar, konten tidak ada
+![Progres gagal](docs/tangkapan_layar/07_progres_gagal.png)
+
+### Ubah dan hapus: kapasitas di bawah jumlah peserta, hapus course, data masih dipakai
+![Ubah dan hapus](docs/tangkapan_layar/08_ubah_dan_hapus.png)
+
 
 ## e. Pembagian Tugas Anggota
 
