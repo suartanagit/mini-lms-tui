@@ -3,8 +3,29 @@
 Aplikasi Text-based User Interface (TUI) berorientasi objek untuk mengelola pembelajaran daring sederhana (Mini LMS), terhubung dengan basis data SQLite.
 
 ## a. Deskripsi Aplikasi dan Studi Kasus
+Aplikasi **Text-based User Interface (TUI)** mini-lms-tui berorientasi objek untuk mengelola pembelajaran daring sederhana (Mini LMS). Proyek ini melanjutkan Mini LMS dari UTS dan tugas Exception Handling, lalu dikembangkan dengan basis data **SQLite**, pemisahan layer **model, repository, dan service**, serta antarmuka menu berbasis teks.
 
-_(menyusul)_
+**Studi kasus No. 7: Mini LMS.** Course terdiri atas beberapa modul, dan setiap modul berisi konten berupa video, kuis, atau tugas. Pengguna berperan sebagai instruktur atau mahasiswa. Progres mahasiswa dicatat per konten.
+
+
+Alur utama sistem:
+1. Instruktur dan mahasiswa didaftarkan sebagai pengguna.
+2. Instruktur membuat course, menambah modul, lalu mengisi modul dengan video, kuis, atau tugas.
+3. Mahasiswa didaftarkan ke course. Jumlah peserta dibatasi oleh kapasitas course dan satu mahasiswa tidak dapat mendaftar dua kali.
+4. Mahasiswa menyelesaikan konten satu per satu. Video langsung selesai, sedangkan kuis dan tugas wajib disertai nilai: nilai di atas atau sama dengan nilai lulus menghasilkan status `selesai`, selain itu `ulang`.
+5. Persentase penyelesaian course dihitung dari jumlah konten yang berstatus `selesai`.
+
+Semua penolakan data dan pelanggaran aturan bisnis dilaporkan sebagai custom exception turunan `LMSError`, lalu ditampilkan oleh lapisan TUI sebagai pesan kesalahan tanpa membuat program berhenti.
+
+### Penerapan pilar OOP
+
+| Pilar | Penerapan | Lokasi |
+|---|---|---|
+| Encapsulation | Atribut private (`self.__nama`) dan protected (`self._id`) diakses lewat `@property`; setter memvalidasi dan memunculkan exception | `model/pengguna.py`, `model/konten.py`, `model/course.py`, `model/progres.py` |
+| Inheritance | `Instruktur` dan `Mahasiswa` mewarisi `Pengguna`; `Video`, `Kuis`, `Tugas` mewarisi `Konten`; `DapatDinilaiMixin` dipakai bersama `Kuis` dan `Tugas` (multiple inheritance) | `model/` |
+| Polymorphism | Method `peran()`, `deskripsi()`, dan `kolom_spesifik()` di-override tiap subclass; `Progres.selesaikan()` bergantung pada `konten.dapat_dinilai` tanpa `if` per tipe | `model/konten.py`, `model/progres.py` |
+| Abstraksi | `Pengguna(ABC)`, `Konten(ABC)`, dan `BaseRepository(ABC)` dengan `@abstractmethod` | `model/`, `repository/base.py` |
+
 
 ## b. Daftar Class, Tanggung Jawab, dan Hubungan Antar-class
 ### Daftar class
@@ -43,5 +64,29 @@ _(menyusul)_
 _(menyusul)_
 
 ## f. Cara Instalasi dan Menjalankan Aplikasi
+Prasyarat: **Python 3.10 atau lebih baru**. SQLite sudah termasuk di Python (modul `sqlite3`).
 
-_(menyusul)_
+```bash
+# 1. Ambil kode
+git clone https://github.com/suartanagit/mini-lms-tui.git
+cd mini-lms-tui
+
+# 2. (Disarankan) buat virtual environment
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+
+# 3. Pasang dependency
+pip install -r requirements.txt
+
+# 4. (Opsional) buat database berisi data contoh
+python scripts/init_db.py
+
+# 5. Jalankan aplikasi
+python src/main.py
+```
+
+Catatan:
+
+- Jika `data/lms.db` belum ada, aplikasi membuatnya sendiri beserta data contoh saat pertama dijalankan. Untuk mengulang dari awal, hapus file `data/lms.db`. File database tidak di-commit (lihat `.gitignore`); skema dan data contoh dibuat oleh `scripts/init_db.py`.
+- `python scripts/init_db.py --kosong` membuat skema tanpa data contoh.
+- Data contoh: 2 instruktur (id 1-2), 3 mahasiswa (id 3-5), course `PBO-01` berkapasitas 2 yang sudah terisi Budi dan Ani, serta course `BD-01`.
