@@ -180,3 +180,27 @@ Catatan:
 - Jika `data/lms.db` belum ada, aplikasi membuatnya sendiri beserta data contoh saat pertama dijalankan. Untuk mengulang dari awal, hapus file `data/lms.db`. File database tidak di-commit (lihat `.gitignore`); skema dan data contoh dibuat oleh `scripts/init_db.py`.
 - `python scripts/init_db.py --kosong` membuat skema tanpa data contoh.
 - Data contoh: 2 instruktur (id 1-2), 3 mahasiswa (id 3-5), course `PBO-01` berkapasitas 2 yang sudah terisi Budi dan Ani, serta course `BD-01`.
+
+
+### Struktur repository
+
+```text
+mini-lms-tui/
+ ├── README.md
+ ├── requirements.txt
+ ├── .gitignore
+ ├── data/                      (berisi lms.db dibuat otomatis, tidak di-commit)
+ ├── docs/
+ │    ├── diagram/              (diagram drawio dengan format .png editable) 
+ │    └── tangkapan_layar/      (PNG tangkapan layar)
+ ├── scripts/
+ │    └── init_db.py
+ └── src/
+      ├── main.py               
+      ├── database.py
+      ├── exceptions.py
+      ├── model/                (pengguna, konten, course, progres)
+      ├── repository/           (base dan satu repository per tabel)
+      ├── service/              (pengguna, course, belajar)
+      └── ui/tui.py
+```
