@@ -1,273 +1,403 @@
-from rich.console import Console
+import os
+import sys
+from datetime import datetime
+
+from rich import box
+from rich.columns import Columns
+from rich.console import Console, Group
 from rich.markup import escape
 from rich.panel import Panel
-from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.table import Table
-from rich.tree import Tree
+from rich.text import Text
 
 from exceptions import DataTidakValidError, LMSError
-from model.pengguna import Instruktur
+from model.pengguna import Instruktur, Pengguna
+
+PER_HALAMAN = 10
+KOTAK = box.ROUNDED          # ganti ke box.SQUARE jika terminal lama menampilkan sudut aneh
+
+try:                         # pastikan garis dan huruf tampil benar di Windows
+    sys.stdout.reconfigure(encoding="utf-8")
+except (AttributeError, ValueError):
+    pass
+MENU = ("Pengguna", "Course", "Modul & Konten", "Pendaftaran", "Progres")
+
+
+class Batal(Exception):
+    """Pengguna membatalkan aksi yang sedang diisi."""
 
 
 class AplikasiTUI:
-    """Lapisan tampilan. Hanya lapisan ini yang memanggil console.print / input."""
+    """Lapisan tampilan. Layar digambar ulang di posisi yang sama setiap kali ada input."""
 
     def __init__(self, pengguna_service, course_service, belajar_service, console=None):
         self._pengguna = pengguna_service
         self._course = course_service
         self._belajar = belajar_service
         self.console = console or Console()
+        self._menu = 0
+        self._halaman = 0
+        self._pesan = ""
+        self._isian = []
 
-    # ------------------------------------------------------------ kerangka menu
-    def _tampil_menu(self, judul, opsi, label_keluar):
-        baris = [f"[bold cyan]{k}[/]  {nama}" for k, (nama, _) in opsi.items()]
-        baris.append(f"[bold cyan]0[/]  {label_keluar}")
-        self.console.print(Panel("\n".join(baris), title=f"[bold]{judul}[/]", expand=False))
-        return Prompt.ask("Pilih menu", choices=[*opsi, "0"], console=self.console)
+    # ------------------------------------------------------------ tampilan
+    def _tabel(self, kolom, baris, halaman):
+        total = max(1, (len(baris) - 1) // PER_HALAMAN + 1)
+        halaman = min(max(halaman, 0), total - 1)
+        tabel = Table(expand=True, box=KOTAK, header_style="bold cyan", border_style="bright_black")
+        for nama in ("No", *kolom):
+            tabel.add_column(nama, overflow="fold")
+        awal = halaman * PER_HALAMAN
+        for no, isi in enumerate(baris[awal:awal + PER_HALAMAN], awal + 1):
+            tabel.add_row(str(no), *(escape(str(x)) for x in isi))
+        info = f"[dim]Halaman {halaman + 1}/{total}" + ("  (< sebelumnya, > berikutnya)" if total > 1 else "") + "[/]"
+        return Group(tabel, info if baris else "[yellow]Belum ada data.[/]"), halaman
 
-    def _submenu(self, judul, opsi):
+    def _hapus_layar(self):
+        if self.console.is_terminal and os.name == "nt":
+            os.system("cls")
+        else:
+            self.console.clear()
+            self.console.file.write("\x1b[H\x1b[J")   # pindah ke kiri-atas dan hapus sisa layar
+            self.console.file.flush()
+
+    @staticmethod
+    def _bilah(perintah):
+        """Bilah keterangan perintah: kunci berlatar cyan, label berlatar abu gelap."""
+        return Columns([Text.assemble((f" {k} ", "bold black on cyan"), (f" {nama} ", "white on bright_black"))
+                        for k, nama in perintah], padding=(0, 1))
+
+    def _layar(self, judul, isi, perintah):
+        self._hapus_layar()
+        self.console.print(Panel(f"[bold cyan]Mini LMS[/]  [dim]|[/]  {MENU[self._menu]}  [dim]>[/]  {escape(judul)}",
+                                 border_style="cyan", box=KOTAK))
+        samping = "\n".join(
+            f"[bold cyan]> {i + 1} {escape(n)}[/]" if i == self._menu else f"  {i + 1} {escape(n)}"
+            for i, n in enumerate(MENU))
+        kerangka = Table.grid(expand=True, padding=(0, 1))
+        kerangka.add_column(width=24)
+        kerangka.add_column(ratio=1)
+        kerangka.add_row(Panel(samping + "\n\n  0 Keluar", title="Menu", border_style="bright_black", box=KOTAK),
+                         Group(f"[bold cyan]{escape(judul)}[/]", isi))
+        self.console.print(kerangka)
+        if self._pesan:
+            self.console.print(Panel(self._pesan, border_style="bright_black", box=KOTAK))
+        self.console.print(self._bilah(perintah))
+
+    def _input(self, label):
+        return self.console.input(f"[bold]{escape(label)}:[/] ").strip()
+
+    def _peringatan(self, teks):
+        self._pesan = f"[yellow]{escape(teks)}[/]"
+
+    # ------------------------------------------------------------ input
+    def _pilih(self, judul, kolom, daftar, baris):
+        """Menampilkan daftar bernomor dan mengembalikan objek yang dipilih."""
+        if not daftar:
+            raise Batal(f"{judul}: belum ada data.")
+        halaman = 0
         while True:
-            pilihan = self._tampil_menu(judul, opsi, "Kembali")
-            if pilihan == "0":
-                return
-            self._aman(opsi[pilihan][1])
+            isi, halaman = self._tabel(kolom, [baris(x) for x in daftar], halaman)
+            self._layar(judul, isi, [("Nomor", "Pilih"), ("< >", "Halaman"), ("0", "Batal")])
+            teks = self._input("Nomor")
+            self._pesan = ""
+            if teks == "0":
+                raise Batal
+            if teks in ("<", ">"):
+                halaman += 1 if teks == ">" else -1
+            elif teks.isdecimal() and 1 <= int(teks) <= len(daftar):
+                return daftar[int(teks) - 1]
+            else:
+                self._peringatan("Nomor tidak ada di daftar.")
 
-    def _aman(self, aksi):
-        try:
-            aksi()
-        except LMSError as e:
-            self.console.print(f"[bold red]Gagal:[/] {escape(str(e))}")
-
-    def jalankan(self):
-        opsi = {
-            "1": ("Kelola Pengguna", self.menu_pengguna),
-            "2": ("Kelola Course", self.menu_course),
-            "3": ("Kelola Modul & Konten", self.menu_konten),
-            "4": ("Pendaftaran Course", self.menu_pendaftaran),
-            "5": ("Progres Belajar", self.menu_progres),
-        }
-        self.console.print("[bold green]Selamat datang di Mini LMS[/]")
+    def _isi(self, label, cek=None, lama=None, wajib=True, batal="0"):
+        """Satu isian form. Diulang sampai valid; Enter memakai nilai lama."""
         while True:
-            pilihan = self._tampil_menu("MINI LMS - MENU UTAMA", opsi, "Keluar")
-            if pilihan == "0":
-                self.console.print("Terima kasih, sampai jumpa.")
-                return
-            opsi[pilihan][1]()
+            terisi = "\n".join(f"[dim]{escape(a)}:[/] {escape(b)}" for a, b in self._isian)
+            perintah = [(batal, "Batal")] + ([("Enter", f"Tetap '{lama}'")] if lama is not None else [])
+            self._layar("Form", terisi or "[dim]Isi data berikut.[/]", perintah)
+            teks = self._input(label)
+            self._pesan = ""
+            if teks.lower() == batal:
+                raise Batal
+            if not teks and (lama is not None or not wajib):
+                self._isian.append((label, "-" if lama is None else str(lama)))
+                return None
+            if not teks:
+                self._peringatan(f"{label} wajib diisi.")
+                continue
+            try:
+                nilai = cek(teks) if cek else teks
+            except ValueError as e:   # DataTidakValidError juga turunan ValueError
+                self._peringatan(str(e))
+                continue
+            self._isian.append((label, teks))
+            return nilai
 
-    # ------------------------------------------------------------ helper input
-    def _teks(self, label, wajib=True):
-        if wajib:
-            return Prompt.ask(label, console=self.console)
-        return Prompt.ask(f"{label} (kosongkan jika tidak diubah)", default="", show_default=False, console=self.console)
-
-    def _angka(self, label, field, wajib=False):
-        teks = self._teks(label, wajib=wajib).strip()
-        if not teks:
-            return None
-        try:
+    def _bulat(self, minimum, maksimum=None):
+        def cek(teks):
+            batas = f"harus bilangan bulat minimal {minimum}" if maksimum is None else \
+                f"harus bilangan bulat {minimum}-{maksimum}"
+            if not teks.isdecimal() or int(teks) < minimum or (maksimum is not None and int(teks) > maksimum):
+                raise DataTidakValidError("angka", teks, batas)
             return int(teks)
-        except ValueError as e:
-            raise DataTidakValidError(field, teks, "harus berupa bilangan bulat") from e
+        return cek
 
-    def _id(self, label):
-        return IntPrompt.ask(label, console=self.console)
+    def _yakin(self, pertanyaan):
+        while True:
+            self._layar("Konfirmasi", f"[yellow]{escape(pertanyaan)}[/]", [("y", "Ya"), ("n", "Tidak")])
+            jawab = self._input(f"{pertanyaan} [y/n]").lower()
+            if jawab == "y":
+                return
+            if jawab == "n":
+                raise Batal
 
-    def _spesifik(self, tipe, wajib):
-        if tipe == "video":
-            return {"durasi_menit": self._angka("Durasi (menit)", "durasi_menit", wajib)}
-        if tipe == "kuis":
-            return {"jumlah_soal": self._angka("Jumlah soal", "jumlah_soal", wajib),
-                    "nilai_lulus": self._angka("Nilai lulus (0-100)", "nilai_lulus", wajib)}
-        return {"deadline": self._teks("Deadline (YYYY-MM-DD)", wajib) or None,
-                "nilai_lulus": self._angka("Nilai lulus (0-100)", "nilai_lulus", wajib)}
+    # ------------------------------------------------------------ pemilih
+    def _pilih_pengguna(self, judul, peran=None, daftar=None):
+        if daftar is None:
+            daftar = self._pengguna.daftar(peran)
+        return self._pilih(judul, ("Kode", "Nama", "Email"), daftar, lambda p: (p.kode, p.nama, p.email))
 
-    def _sukses(self, pesan):
-        self.console.print(f"[bold green]Berhasil:[/] {escape(str(pesan))}")
+    def _pilih_course(self):
+        return self._pilih("Pilih course", ("Kode", "Judul", "Peserta"), self._course.daftar_course(),
+                           lambda c: (c.kode, c.judul, f"{c.jumlah_peserta}/{c.kapasitas}"))
+
+    def _moduls(self, course_id=None):
+        return [(c, m) for c in self._course.daftar_course() if course_id in (None, c.id)
+                for m in self._course.detail_course(c.id)[0].daftar_modul]
+
+    def _pilih_modul(self):
+        return self._pilih("Pilih modul", ("Course", "Modul"), self._moduls(),
+                           lambda x: (x[0].kode, x[1].judul))[1]
+
+    def _pilih_konten(self, course_id=None):
+        daftar = [(c, m, k) for c, m in self._moduls(course_id) for k in m.daftar_konten]
+        return self._pilih("Pilih konten", ("Course", "Modul", "Konten"), daftar,
+                           lambda x: (x[0].kode, x[1].judul, x[2]))[2]
+
+    def _pilih_peserta(self):
+        course = self._pilih_course()
+        peserta = self._belajar.daftar_peserta(course.id)[1]
+        return course, self._pilih_pengguna("Pilih mahasiswa", daftar=peserta)
 
     # ------------------------------------------------------------ pengguna
-    def menu_pengguna(self):
-        self._submenu("KELOLA PENGGUNA", {
-            "1": ("Lihat semua pengguna", self.lihat_pengguna),
-            "2": ("Tambah pengguna", self.tambah_pengguna),
-            "3": ("Ubah pengguna", self.ubah_pengguna),
-            "4": ("Hapus pengguna", self.hapus_pengguna),
-        })
-
-    def _tabel_pengguna(self, daftar, judul="Daftar Pengguna"):
-        tabel = Table(title=judul)
-        for kolom in ("ID", "Kode", "Nama", "Email", "Peran", "Keahlian"):
-            tabel.add_column(kolom)
-        for p in daftar:
-            tabel.add_row(str(p.id), escape(p.kode), escape(p.nama), escape(p.email), p.peran(),
-                          escape(p.keahlian) if isinstance(p, Instruktur) else "-")
-        self.console.print(tabel)
-
-    def lihat_pengguna(self):
-        self._tabel_pengguna(self._pengguna.daftar())
-
     def tambah_pengguna(self):
-        peran = Prompt.ask("Peran", choices=["instruktur", "mahasiswa"], console=self.console)
-        kode = self._teks("Kode (NIM/ID)")
-        nama = self._teks("Nama")
-        email = self._teks("Email")
-        keahlian = self._teks("Keahlian", wajib=False) if peran == "instruktur" else ""
+        peran = self._pilih("Pilih peran", ("Peran",), ["instruktur", "mahasiswa"], lambda x: (x,))
+        kode = self._isi("Kode (NIM/ID)")
+        nama = self._isi("Nama")
+        email = self._isi("Email", self._email)
+        keahlian = (self._isi("Keahlian", wajib=False) or "") if peran == "instruktur" else ""
         p = self._pengguna.tambah(peran, kode, nama, email, keahlian)
-        self._sukses(f"pengguna {p.nama} ditambahkan dengan id {p.id}")
+        return f"Pengguna {p.nama} ditambahkan."
+
+    @staticmethod
+    def _email(teks):
+        if not Pengguna.validasi_email(teks):
+            raise DataTidakValidError("email", teks, "format email tidak valid")
+        return teks
 
     def ubah_pengguna(self):
-        id_ = self._id("ID pengguna")
-        p = self._pengguna.ubah(id_, self._teks("Nama baru", False), self._teks("Email baru", False),
-                                self._teks("Keahlian baru (instruktur)", False))
-        self._sukses(f"pengguna {p.nama} diperbarui")
+        p = self._pilih_pengguna("Pilih pengguna")
+        nama = self._isi("Nama", lama=p.nama)
+        email = self._isi("Email", self._email, lama=p.email)
+        keahlian = self._isi("Keahlian", lama=p.keahlian) if isinstance(p, Instruktur) else None
+        self._pengguna.ubah(p.id, nama, email, keahlian)
+        return "Data pengguna diperbarui."
 
     def hapus_pengguna(self):
-        id_ = self._id("ID pengguna")
-        if Confirm.ask("Yakin hapus?", console=self.console):
-            self._pengguna.hapus(id_)
-            self._sukses(f"pengguna {id_} dihapus")
+        p = self._pilih_pengguna("Pilih pengguna")
+        self._yakin("Yakin hapus?")
+        self._pengguna.hapus(p.id)
+        return "Pengguna dihapus."
 
     # ------------------------------------------------------------ course
-    def menu_course(self):
-        self._submenu("KELOLA COURSE", {
-            "1": ("Lihat semua course", self.lihat_course),
-            "2": ("Tambah course", self.tambah_course),
-            "3": ("Ubah course", self.ubah_course),
-            "4": ("Hapus course", self.hapus_course),
-            "5": ("Lihat detail course (modul & konten)", self.detail_course),
-        })
-
-    def lihat_course(self):
-        tabel = Table(title="Daftar Course")
-        for kolom in ("ID", "Kode", "Judul", "Peserta", "Instruktur (id)"):
-            tabel.add_column(kolom)
-        for c in self._course.daftar_course():
-            tabel.add_row(str(c.id), escape(c.kode), escape(c.judul), f"{c.jumlah_peserta}/{c.kapasitas}", str(c.instruktur_id))
-        self.console.print(tabel)
-
     def tambah_course(self):
-        instruktur_id = self._id("ID instruktur")
-        kode = self._teks("Kode course")
-        judul = self._teks("Judul course")
-        kapasitas = self._angka("Kapasitas", "kapasitas", wajib=True)
-        c = self._course.buat_course(instruktur_id, kode, judul, kapasitas)
-        self._sukses(f"course {c.kode} dibuat dengan id {c.id} (modul 'Pengantar' otomatis dibuat)")
+        instruktur = self._pilih_pengguna("Pilih instruktur", "instruktur")
+        kode = self._isi("Kode course")
+        judul = self._isi("Judul course")
+        kapasitas = self._isi("Kapasitas", self._bulat(1))
+        c = self._course.buat_course(instruktur.id, kode, judul, kapasitas)
+        return f"Course {c.kode} dibuat beserta modul 'Pengantar'."
 
     def ubah_course(self):
-        id_ = self._id("ID course")
-        c = self._course.ubah_course(id_, self._teks("Judul baru", False), self._angka("Kapasitas baru", "kapasitas"))
-        self._sukses(f"course {c.kode} diperbarui")
+        c = self._pilih_course()
+        judul = self._isi("Judul", lama=c.judul)
+        kapasitas = self._isi("Kapasitas", self._bulat(1), lama=c.kapasitas)
+        self._course.ubah_course(c.id, judul, kapasitas)
+        return "Course diperbarui."
 
     def hapus_course(self):
-        id_ = self._id("ID course")
-        if Confirm.ask("Menghapus course juga menghapus modul, konten, dan pendaftarannya. Yakin?", console=self.console):
-            self._course.hapus_course(id_)
-            self._sukses(f"course {id_} dihapus")
+        c = self._pilih_course()
+        self._yakin("Menghapus course juga menghapus modul, konten, dan pendaftarannya. Yakin?")
+        self._course.hapus_course(c.id)
+        return "Course dihapus."
 
     def detail_course(self):
-        course, instruktur = self._course.detail_course(self._id("ID course"))
-        pohon = Tree(f"[bold]{escape(str(course))}[/]  (pengampu: {escape(instruktur.nama)})")
-        for modul in course.daftar_modul:
-            cabang = pohon.add(f"[cyan]Modul {modul.id}: {escape(modul.judul)}[/]")
-            for konten in modul.daftar_konten:
-                cabang.add(f"({konten.id}) {escape(str(konten))}")      # __str__ memanggil deskripsi() milik subclass
-        self.console.print(pohon)
+        c = self._pilih_course()
+        instruktur = self._course.detail_course(c.id)[1]
+        baris = [(m.judul, k) for _, m in self._moduls(c.id) for k in (m.daftar_konten or ["-"])]
+        self._lihat(f"{c.kode} (pengampu: {instruktur.nama})", ("Modul", "Konten"), baris)
+
+    def _lihat(self, judul, kolom, baris, catatan=""):
+        halaman = 0
+        while True:
+            isi, halaman = self._tabel(kolom, baris, halaman)
+            self._layar(judul, Group(isi, escape(catatan)), [("Enter", "Kembali"), ("< >", "Halaman")])
+            teks = self._input("Pilihan")
+            if teks not in ("<", ">"):
+                return
+            halaman += 1 if teks == ">" else -1
 
     # ------------------------------------------------------------ modul & konten
-    def menu_konten(self):
-        self._submenu("KELOLA MODUL & KONTEN", {
-            "1": ("Tambah modul", self.tambah_modul),
-            "2": ("Ubah modul", self.ubah_modul),
-            "3": ("Hapus modul", self.hapus_modul),
-            "4": ("Tambah konten (video/kuis/tugas)", self.tambah_konten),
-            "5": ("Ubah konten", self.ubah_konten),
-            "6": ("Hapus konten", self.hapus_konten),
-        })
-
     def tambah_modul(self):
-        m = self._course.tambah_modul(self._id("ID course"), self._teks("Judul modul"))
-        self._sukses(f"modul '{m.judul}' ditambahkan dengan id {m.id}")
+        course = self._pilih_course()
+        self._course.tambah_modul(course.id, self._isi("Judul modul"))
+        return "Modul ditambahkan."
 
     def ubah_modul(self):
-        m = self._course.ubah_modul(self._id("ID modul"), self._teks("Judul baru"))
-        self._sukses(f"modul diubah menjadi '{m.judul}'")
+        m = self._pilih_modul()
+        judul = self._isi("Judul modul", lama=m.judul)
+        if judul:
+            self._course.ubah_modul(m.id, judul)
+        return "Modul diperbarui."
 
     def hapus_modul(self):
-        id_ = self._id("ID modul")
-        if Confirm.ask("Menghapus modul juga menghapus kontennya. Yakin?", console=self.console):
-            self._course.hapus_modul(id_)
-            self._sukses(f"modul {id_} dihapus")
+        m = self._pilih_modul()
+        self._yakin("Menghapus modul juga menghapus kontennya. Yakin?")
+        self._course.hapus_modul(m.id)
+        return "Modul dihapus."
+
+    def _spesifik(self, tipe, konten=None):
+        def isi(label, field, cek):
+            lama = getattr(konten, field) if konten else None
+            return {field: self._isi(label, cek, lama=lama, batal="x" if field == "nilai_lulus" else "0")}
+
+        if tipe == "video":
+            return isi("Durasi (menit)", "durasi_menit", self._bulat(1))
+        if tipe == "kuis":
+            data = isi("Jumlah soal", "jumlah_soal", self._bulat(1))
+        else:
+            data = isi("Deadline (YYYY-MM-DD)", "deadline", self._tanggal)
+        return {**data, **isi("Nilai lulus (0-100)", "nilai_lulus", self._bulat(0, 100))}
+
+    @staticmethod
+    def _tanggal(teks):
+        try:
+            datetime.strptime(teks, "%Y-%m-%d")
+        except ValueError:
+            raise DataTidakValidError("deadline", teks, "gunakan format YYYY-MM-DD") from None
+        return teks
 
     def tambah_konten(self):
-        modul_id = self._id("ID modul")
-        tipe = Prompt.ask("Tipe konten", choices=["video", "kuis", "tugas"], console=self.console)
-        judul = self._teks("Judul konten")
-        k = self._course.tambah_konten(modul_id, tipe, judul, **self._spesifik(tipe, wajib=True))
-        self._sukses(f"konten {k} ditambahkan dengan id {k.id}")
+        modul = self._pilih_modul()
+        tipe = self._pilih("Pilih tipe konten", ("Tipe",), ["video", "kuis", "tugas"], lambda x: (x,))
+        judul = self._isi("Judul konten")
+        self._course.tambah_konten(modul.id, tipe, judul, **self._spesifik(tipe))
+        return "Konten ditambahkan."
 
     def ubah_konten(self):
-        konten = self._course.ambil_konten(self._id("ID konten"))
-        judul = self._teks("Judul baru", False)
-        k = self._course.ubah_konten(konten.id, judul, **self._spesifik(konten.tipe, wajib=False))
-        self._sukses(f"konten diperbarui: {k}")
+        k = self._pilih_konten()
+        judul = self._isi("Judul konten", lama=k.judul)
+        self._course.ubah_konten(k.id, judul, **self._spesifik(k.tipe, k))
+        return "Konten diperbarui."
 
     def hapus_konten(self):
-        id_ = self._id("ID konten")
-        if Confirm.ask("Yakin hapus?", console=self.console):
-            self._course.hapus_konten(id_)
-            self._sukses(f"konten {id_} dihapus")
+        k = self._pilih_konten()
+        self._yakin("Yakin hapus?")
+        self._course.hapus_konten(k.id)
+        return "Konten dihapus."
 
     # ------------------------------------------------------------ pendaftaran
-    def menu_pendaftaran(self):
-        self._submenu("PENDAFTARAN COURSE", {
-            "1": ("Daftarkan mahasiswa ke course", self.daftar_course),
-            "2": ("Lihat peserta course", self.lihat_peserta),
-            "3": ("Batalkan pendaftaran", self.batalkan_pendaftaran),
-        })
-
-    def daftar_course(self):
-        course_id = self._id("ID course")
-        mahasiswa, course = self._belajar.daftar_course(course_id, self._id("ID mahasiswa"))
-        self._sukses(f"{mahasiswa.nama} terdaftar di course {course.kode}")
+    def daftarkan(self):
+        course = self._pilih_course()
+        mahasiswa = self._pilih_pengguna("Pilih mahasiswa", "mahasiswa")
+        self._belajar.daftar_course(course.id, mahasiswa.id)
+        return f"{mahasiswa.nama} terdaftar di {course.kode}."
 
     def lihat_peserta(self):
-        course, peserta = self._belajar.daftar_peserta(self._id("ID course"))
-        self._tabel_pengguna(peserta, escape(f"Peserta {course}"))
+        course = self._pilih_course()
+        peserta = self._belajar.daftar_peserta(course.id)[1]
+        self._lihat(f"Peserta {course.kode}", ("Kode", "Nama", "Email"), [(p.kode, p.nama, p.email) for p in peserta])
 
-    def batalkan_pendaftaran(self):
-        course_id = self._id("ID course")
-        mahasiswa_id = self._id("ID mahasiswa")
-        if Confirm.ask("Progres mahasiswa di course ini ikut dihapus. Yakin?", console=self.console):
-            self._belajar.batalkan_pendaftaran(course_id, mahasiswa_id)
-            self._sukses("pendaftaran dibatalkan")            
+    def batalkan(self):
+        course, mahasiswa = self._pilih_peserta()
+        self._yakin("Progres mahasiswa di course ini ikut dihapus. Yakin?")
+        self._belajar.batalkan_pendaftaran(course.id, mahasiswa.id)
+        return "Pendaftaran dibatalkan."
 
     # ------------------------------------------------------------ progres
-    def menu_progres(self):
-        self._submenu("PROGRES BELAJAR", {
-            "1": ("Lihat progres mahasiswa di course", self.lihat_progres),
-            "2": ("Selesaikan konten", self.selesaikan_konten),
-            "3": ("Reset progres konten", self.reset_progres),
-        })
-
     def lihat_progres(self):
-        mahasiswa_id = self._id("ID mahasiswa")
-        mahasiswa, course, daftar, persen = self._belajar.lihat_progres(mahasiswa_id, self._id("ID course"))
-        tabel = Table(title=escape(f"Progres {mahasiswa.nama} di {course.kode}"))
-        for kolom in ("ID Konten", "Tipe", "Judul", "Status", "Nilai"):
-            tabel.add_column(kolom)
-        for p in daftar:
-            tabel.add_row(str(p.konten.id), p.konten.tipe, escape(p.konten.judul), p.status,
-                          "-" if p.nilai is None else str(p.nilai))
-        self.console.print(tabel)
-        self.console.print(f"Penyelesaian course: [bold]{persen:.1f}%[/]")
+        course, m = self._pilih_peserta()
+        _, _, daftar, persen = self._belajar.lihat_progres(m.id, course.id)
+        baris = [(p.konten.tipe, p.konten.judul, p.status, "-" if p.nilai is None else p.nilai) for p in daftar]
+        self._lihat(f"{m.nama} di {course.kode}", ("Tipe", "Judul", "Status", "Nilai"), baris,
+                    f"Penyelesaian course: {persen:.1f}%")
 
-    def selesaikan_konten(self):
-        mahasiswa_id = self._id("ID mahasiswa")
-        konten_id = self._id("ID konten")
-        nilai = self._angka("Nilai 0-100 (kosongkan untuk video)", "nilai")
-        p = self._belajar.selesaikan_konten(mahasiswa_id, konten_id, nilai)
-        self._sukses(f"{p}")
+    def selesaikan(self):
+        course, m = self._pilih_peserta()
+        k = self._pilih_konten(course.id)
+        nilai = self._isi("Nilai (0-100)", self._bulat(0, 100), batal="x") if k.dapat_dinilai else None
+        p = self._belajar.selesaikan_konten(m.id, k.id, nilai)
+        return str(p)
 
     def reset_progres(self):
-        mahasiswa_id = self._id("ID mahasiswa")
-        p = self._belajar.reset_progres(mahasiswa_id, self._id("ID konten"))
-        self._sukses(f"progres direset: {p}")
+        course, m = self._pilih_peserta()
+        k = self._pilih_konten(course.id)
+        self._belajar.reset_progres(m.id, k.id)
+        return "Progres direset."
+
+    # ------------------------------------------------------------ layar utama
+    def _halaman_menu(self):
+        """Kolom, baris, dan perintah untuk menu yang sedang aktif."""
+        if self._menu == 0:
+            kolom = ("Kode", "Nama", "Email", "Peran")
+            baris = [(p.kode, p.nama, p.email, p.peran()) for p in self._pengguna.daftar()]
+            aksi = {"t": ("Tambah", self.tambah_pengguna), "u": ("Ubah", self.ubah_pengguna),
+                    "h": ("Hapus", self.hapus_pengguna)}
+        elif self._menu == 2:
+            kolom = ("Course", "Modul", "Konten")
+            baris = [(c.kode, m.judul, k) for c, m in self._moduls() for k in (m.daftar_konten or ["-"])]
+            aksi = {"a": ("Tambah modul", self.tambah_modul), "b": ("Ubah modul", self.ubah_modul),
+                    "c": ("Hapus modul", self.hapus_modul), "t": ("Tambah konten", self.tambah_konten),
+                    "u": ("Ubah konten", self.ubah_konten), "h": ("Hapus konten", self.hapus_konten)}
+        else:
+            kolom = ("Kode", "Judul", "Peserta")
+            baris = [(c.kode, c.judul, f"{c.jumlah_peserta}/{c.kapasitas}") for c in self._course.daftar_course()]
+            aksi = {
+                1: {"t": ("Tambah", self.tambah_course), "u": ("Ubah", self.ubah_course),
+                    "h": ("Hapus", self.hapus_course), "d": ("Detail", self.detail_course)},
+                3: {"t": ("Daftarkan", self.daftarkan), "l": ("Lihat peserta", self.lihat_peserta),
+                    "h": ("Batalkan", self.batalkan)},
+                4: {"l": ("Lihat progres", self.lihat_progres), "s": ("Selesaikan konten", self.selesaikan),
+                    "r": ("Reset progres", self.reset_progres)},
+            }[self._menu]
+        return kolom, baris, aksi
+
+    def jalankan(self):
+        while True:
+            try:
+                kolom, baris, aksi = self._halaman_menu()
+                isi, self._halaman = self._tabel(kolom, baris, self._halaman)
+                perintah = [(k, nama) for k, (nama, _) in aksi.items()] + \
+                           [("1-5", "Pindah menu"), ("< >", "Halaman"), ("0", "Keluar")]
+                self._layar("Daftar", isi, perintah)
+                pilihan = self._input("Pilihan").lower()
+                self._pesan = ""
+                if pilihan == "0":
+                    break
+                if pilihan in ("1", "2", "3", "4", "5"):
+                    self._menu, self._halaman = int(pilihan) - 1, 0
+                elif pilihan in ("<", ">"):
+                    self._halaman += 1 if pilihan == ">" else -1
+                elif pilihan in aksi:
+                    self._isian = []
+                    hasil = aksi[pilihan][1]()
+                    if hasil:
+                        self._pesan = f"[green]Berhasil: {escape(hasil)}[/]"
+                else:
+                    self._peringatan("Pilihan tidak dikenal.")
+            except Batal as e:
+                self._peringatan(str(e) or "Dibatalkan.")
+            except LMSError as e:
+                self._pesan = f"[red]Gagal: {escape(str(e))}[/]"
+        self.console.print("Terima kasih, sampai jumpa.")
