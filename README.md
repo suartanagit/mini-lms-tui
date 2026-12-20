@@ -28,7 +28,7 @@ Semua penolakan data dan pelanggaran aturan bisnis dilaporkan sebagai custom exc
 
 
 ## b. Daftar Class, Tanggung Jawab, dan Hubungan Antar-class
-### Daftar class
+
 ### Arsitektur layer
 
 ![Arsitektur Layer](docs/diagram/arsitektur-layer.png)
@@ -53,8 +53,9 @@ Aturan antarlayer: TUI hanya memanggil service; service berisi aturan bisnis dan
 | repository | `PenggunaRepository`, `CourseRepository`, `ModulRepository`, `KontenRepository`, `PendaftaranRepository`, `ProgresRepository` | CRUD tiap tabel; memetakan baris database menjadi objek model | `BaseRepository`, model terkait |
 | service | `PenggunaService` | Aturan bisnis pengguna (pemilihan peran, ubah sebagian field) | `PenggunaRepository` |
 | service | `CourseService` | Pembuatan course (+ modul awal), pengelolaan modul dan konten, detail course | repository course, modul, konten, pengguna |
-| service | `BelajarService` | Pendaftaran (kapasitas, duplikasi), progres, persentase penyelesaian | repository pendaftaran, progres, course, modul, konten, pengguna |
-| ui | `AplikasiTUI` | Menu berulang, input, dan tampilan (tabel, pohon, panel) memakai `rich` | tiga service |
+| service | `BelajarService` | Pendaftaran (kapasitas, dupliAkasi), progres, persentase penyelesaian | repository pendaftaran, progres, course, modul, konten, pengguna |
+| ui | `AplikasiTUI` | Layar berposisi tetap (menu samping, panel daftar, bilah perintah) yang digambar ulang setiap input; data dipilih dari tabel bernomor, isian divalidasi langsung, dan penghapusan meminta konfirmasi; memakai `rich` | tiga service |
+| ui | `Batal` | Exception internal UI untuk membatalkan form atau pilihan (pengguna mengetik `0`); bukan kesalahan sehingga tidak diturunkan dari `LMSError` | dimunculkan dan ditangkap `AplikasiTUI` |
 | - | `LMSError` dan turunannya | Hierarki custom exception | dimunculkan model, repository, service; ditangkap `AplikasiTUI` |
 
 ### Relasi antar-class
@@ -95,39 +96,72 @@ Seluruh query memakai parameter (`?`), sehingga aman dari SQL injection dan masa
 
 ## d. Daftar Fitur dan Tangkapan Layar
 
-| No  | Fitur                          | Keterangan                                                                                            |
-| --- | ------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| 1   | Menu utama berulang            | Lima menu dan opsi keluar; input di luar pilihan ditolak dan diminta ulang                            |
-| 2   | Kelola pengguna (CRUD)         | Lihat, tambah, ubah, hapus; validasi email, kode, dan nama; deteksi kode atau email duplikat          |
-| 3   | Kelola course (CRUD)           | Lihat, tambah, ubah (judul dan kapasitas), hapus; detail course tampil sebagai pohon modul dan konten |
-| 4   | Kelola modul dan konten (CRUD) | Tambah, ubah, hapus modul; tambah, ubah, hapus konten video, kuis, dan tugas dengan validasi per tipe |
-| 5   | Pendaftaran course             | Daftar, lihat peserta, batal daftar; aturan kapasitas dan pendaftaran ganda                           |
-| 6   | Progres belajar                | Lihat progres, selesaikan konten, reset progres; persentase penyelesaian                              |
-| 7   | Penanganan kesalahan           | Semua pelanggaran ditampilkan sebagai pesan `Gagal:` dan program tetap berjalan                       |
+| No  | Fitur                          | Keterangan                                                                                                                         |
+| --- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Tampilan layar tetap           | Menu samping, panel daftar, dan bilah perintah digambar ulang di posisi yang sama; `1`-`5` pindah menu, `0` keluar                 |
+| 2   | Kelola pengguna (CRUD)         | Lihat, tambah, ubah, hapus; peran dan data dipilih dari tabel; validasi email, kode, dan nama; deteksi kode atau email duplikat    |
+| 3   | Kelola course (CRUD)           | Lihat, tambah (instruktur dipilih dari daftar), ubah (judul dan kapasitas), hapus; detail course tampil sebagai tabel modul dan konten |
+| 4   | Kelola modul dan konten (CRUD) | Tambah, ubah, hapus modul; tambah, ubah, hapus konten video, kuis, dan tugas dengan validasi per tipe                              |
+| 5   | Pendaftaran course             | Daftarkan, lihat peserta, batalkan pendaftaran; aturan kapasitas dan pendaftaran ganda                                             |
+| 6   | Progres belajar                | Lihat progres, selesaikan konten, reset progres; persentase penyelesaian                                                           |
+| 7   | Kemudahan input                | Pilih data dari tabel bernomor tanpa menghafal ID; `0` untuk batal; isian divalidasi langsung dan diulang di tempat; nilai lama menjadi default saat mengubah data; tabel dibagi per 10 baris; konfirmasi `Yakin hapus?` sebelum menghapus |
+| 8   | Penanganan kesalahan           | Semua pelanggaran ditampilkan sebagai pesan `Gagal:` berwarna merah dan program tetap berjalan                                     |
 
 ### Menu utama
-![Menu utama](docs/tangkapan_layar/01_menu_utama.png)
+Layar awal: menu samping di kiri, daftar pengguna di kanan, dan bilah perintah di bagian bawah.
 
-### Kelola pengguna: tambah berhasil, kode duplikat, email tidak valid
-![Kelola pengguna](docs/tangkapan_layar/02_pengguna.png)
+![Menu utama](docs/tangkapan_layar/01_menu_utama.svg)
+
+### Kelola pengguna: tambah berhasil, email tidak valid, kode duplikat
+Pengguna baru berhasil ditambahkan; email yang salah langsung ditolak di isian yang sama; kode yang sudah dipakai ditolak dengan pesan `Gagal:`.
+
+![Tambah pengguna berhasil](docs/tangkapan_layar/02_pengguna.svg)
+
+![Email tidak valid](docs/tangkapan_layar/02_pengguna_validasi.svg)
+
+![Kode duplikat](docs/tangkapan_layar/02_pengguna_gagal.svg)
 
 ### Kelola course: daftar course dan detail (modul serta konten)
-![Detail course](docs/tangkapan_layar/03_course_dan_detail.png)
+Daftar course beserta jumlah peserta dan kapasitas, lalu detail satu course berupa tabel modul dan konten.
 
-### Kelola modul dan konten: tambah, validasi, ubah, hapus
-![Modul dan konten](docs/tangkapan_layar/04_modul_dan_konten.png)
+![Daftar course](docs/tangkapan_layar/03_course_dan_detail.svg)
 
-### Pendaftaran: kapasitas penuh, pendaftaran ganda, pendaftaran berhasil
-![Pendaftaran](docs/tangkapan_layar/05_pendaftaran.png)
+![Detail course](docs/tangkapan_layar/03_course_dan_detail_rincian.svg)
 
-### Progres belajar: menyelesaikan video, kuis (lulus), dan tugas (ulang)
-![Progres berhasil](docs/tangkapan_layar/06_progres_berhasil.png)
+### Kelola modul dan konten: tambah, validasi, hapus
+Konten video baru ditambahkan; nilai lulus di luar 0-100 ditolak; penghapusan konten meminta konfirmasi lebih dulu.
 
-### Progres belajar: nilai wajib, nilai tidak valid, belum terdaftar, konten tidak ada
-![Progres gagal](docs/tangkapan_layar/07_progres_gagal.png)
+![Tambah konten](docs/tangkapan_layar/04_modul_dan_konten.svg)
 
-### Ubah dan hapus: kapasitas di bawah jumlah peserta, hapus course, data masih dipakai
-![Ubah dan hapus](docs/tangkapan_layar/08_ubah_dan_hapus.png)
+![Validasi nilai lulus](docs/tangkapan_layar/04_modul_dan_konten_validasi.svg)
+
+![Hapus konten](docs/tangkapan_layar/04_modul_dan_konten_hapus.svg)
+
+### Pendaftaran: pendaftaran berhasil dan kapasitas penuh
+Mahasiswa berhasil didaftarkan ke course yang masih kosong, sedangkan pendaftaran ke course yang sudah penuh ditolak.
+
+![Pendaftaran berhasil](docs/tangkapan_layar/05_pendaftaran.svg)
+
+![Kapasitas penuh](docs/tangkapan_layar/05_pendaftaran_gagal.svg)
+
+### Progres belajar: menyelesaikan konten dan melihat persentase
+Video, kuis (lulus), dan tugas (nilai di bawah batas lulus sehingga berstatus ulang) diselesaikan, lalu progres mahasiswa ditampilkan beserta persentase penyelesaian course.
+
+![Selesaikan konten](docs/tangkapan_layar/06_progres_berhasil.svg)
+
+![Rincian progres](docs/tangkapan_layar/06_progres_berhasil_rincian.svg)
+
+### Progres belajar: nilai tidak valid
+Nilai di luar 0-100 ditolak dan isian diminta ulang tanpa mengulang dari awal.
+
+![Nilai tidak valid](docs/tangkapan_layar/07_progres_gagal_nilai_150.svg)
+
+### Ubah dan hapus: ubah course dan data masih dipakai
+Judul dan kapasitas course berhasil diubah; instruktur yang masih mengampu course tidak dapat dihapus.
+
+![Ubah course](docs/tangkapan_layar/08_ubah_dan_hapus_diubah.svg)
+
+![Data masih dipakai](docs/tangkapan_layar/08_ubah_dan_hapus_gagal.svg)
 
 
 ## e. Pembagian Tugas Anggota
