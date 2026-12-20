@@ -3,7 +3,6 @@ import sys
 from datetime import datetime
 
 from rich import box
-from rich.columns import Columns
 from rich.console import Console, Group
 from rich.markup import escape
 from rich.panel import Panel
@@ -20,6 +19,11 @@ try:                         # pastikan garis dan huruf tampil benar di Windows
     sys.stdout.reconfigure(encoding="utf-8")
 except (AttributeError, ValueError):
     pass
+if os.name == "nt":          # mengaktifkan kode warna di CMD / PowerShell Windows 10
+    os.system("")
+
+KUNCI = "bold black on cyan"
+LABEL = "white on bright_black"
 MENU = ("Pengguna", "Course", "Modul & Konten", "Pendaftaran", "Progres")
 
 
@@ -45,7 +49,8 @@ class AplikasiTUI:
         total = max(1, (len(baris) - 1) // PER_HALAMAN + 1)
         halaman = min(max(halaman, 0), total - 1)
         tabel = Table(expand=True, box=KOTAK, header_style="bold cyan", border_style="bright_black")
-        for nama in ("No", *kolom):
+        tabel.add_column("No", width=4, justify="right")
+        for nama in kolom:
             tabel.add_column(nama, overflow="fold")
         awal = halaman * PER_HALAMAN
         for no, isi in enumerate(baris[awal:awal + PER_HALAMAN], awal + 1):
@@ -61,11 +66,23 @@ class AplikasiTUI:
             self.console.file.write("\x1b[H\x1b[J")   # pindah ke kiri-atas dan hapus sisa layar
             self.console.file.flush()
 
-    @staticmethod
-    def _bilah(perintah):
-        """Bilah keterangan perintah: kunci berlatar cyan, label berlatar abu gelap."""
-        return Columns([Text.assemble((f" {k} ", "bold black on cyan"), (f" {nama} ", "white on bright_black"))
-                        for k, nama in perintah], padding=(0, 1))
+    def _bilah(self, perintah):
+        """Bilah keterangan satu baris penuh: kunci berlatar cyan, label berlatar abu gelap."""
+        lebar = max(30, self.console.width)
+        baris, kini, panjang = [], Text(), 0
+        for kunci, nama in perintah:
+            item = len(kunci) + len(nama) + 5
+            if panjang and panjang + item > lebar:
+                baris.append(kini)
+                kini, panjang = Text(), 0
+            kini.append(f" {kunci} ", KUNCI)
+            kini.append(f" {nama} ", LABEL)
+            kini.append(" ", LABEL)
+            panjang += item
+        baris.append(kini)
+        for teks in baris:
+            teks.append(" " * max(0, lebar - teks.cell_len), LABEL)
+        return Group(*baris)
 
     def _layar(self, judul, isi, perintah):
         self._hapus_layar()
@@ -78,7 +95,8 @@ class AplikasiTUI:
         kerangka.add_column(width=24)
         kerangka.add_column(ratio=1)
         kerangka.add_row(Panel(samping + "\n\n  0 Keluar", title="Menu", border_style="bright_black", box=KOTAK),
-                         Group(f"[bold cyan]{escape(judul)}[/]", isi))
+                         Panel(isi, title=f"[bold cyan]{escape(judul)}[/]", title_align="left",
+                               border_style="bright_black", box=KOTAK))
         self.console.print(kerangka)
         if self._pesan:
             self.console.print(Panel(self._pesan, border_style="bright_black", box=KOTAK))
@@ -400,4 +418,5 @@ class AplikasiTUI:
                 self._peringatan(str(e) or "Dibatalkan.")
             except LMSError as e:
                 self._pesan = f"[red]Gagal: {escape(str(e))}[/]"
+        self._hapus_layar()
         self.console.print("Terima kasih, sampai jumpa.")
