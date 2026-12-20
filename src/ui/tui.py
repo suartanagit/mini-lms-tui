@@ -22,8 +22,14 @@ except (AttributeError, ValueError):
 if os.name == "nt":          # mengaktifkan kode warna di CMD / PowerShell Windows 10
     os.system("")
 
-KUNCI = "bold black on cyan"
-LABEL = "white on bright_black"
+# Warna tombol pada panel perintah (16 warna standar agar aman di CMD lama).
+KUNCI = "bold black on bright_cyan"
+LABEL = "bold bright_white on blue"
+KUNCI_BAHAYA = "bold bright_white on red"
+KUNCI_OK = "bold black on bright_green"
+KUNCI_NETRAL = "bold black on bright_yellow"
+BAHAYA = ("hapus", "batalkan", "reset")
+NETRAL = ("batal", "keluar", "kembali", "tidak")
 MENU = ("Pengguna", "Course", "Modul & Konten", "Pendaftaran", "Progres")
 
 
@@ -66,25 +72,33 @@ class AplikasiTUI:
             self.console.file.write("\x1b[H\x1b[J")   # pindah ke kiri-atas dan hapus sisa layar
             self.console.file.flush()
 
-    def _bilah(self, perintah):
-        """Bilah keterangan satu baris penuh: kunci berlatar cyan, label berlatar abu gelap."""
-        lebar = max(30, self.console.width)
+    @staticmethod
+    def _warna_kunci(nama):
+        kecil = nama.lower()
+        if kecil.startswith(BAHAYA):
+            return KUNCI_BAHAYA
+        if kecil.startswith(NETRAL):
+            return KUNCI_NETRAL
+        return KUNCI_OK if kecil == "ya" else KUNCI
+
+    def _bilah(self, aksi, navigasi):
+        """Panel perintah: semua perintah dalam satu deret yang memanjang; turun baris jika tidak muat."""
+        lebar = max(30, self.console.width - 4)
         baris, kini, panjang = [], Text(), 0
-        for kunci, nama in perintah:
-            item = len(kunci) + len(nama) + 5
-            if panjang and panjang + item > lebar:
+        for kunci, nama in [*aksi, *navigasi]:
+            lebar_item = len(kunci) + len(nama) + 6
+            if panjang and panjang + lebar_item > lebar:
                 baris.append(kini)
                 kini, panjang = Text(), 0
-            kini.append(f" {kunci} ", KUNCI)
+            kini.append(f" {kunci} ", self._warna_kunci(nama))
             kini.append(f" {nama} ", LABEL)
-            kini.append(" ", LABEL)
-            panjang += item
+            kini.append("  ")
+            panjang += lebar_item
         baris.append(kini)
-        for teks in baris:
-            teks.append(" " * max(0, lebar - teks.cell_len), LABEL)
-        return Group(*baris)
+        return Panel(Group(*baris), title="[bold]Perintah[/]", title_align="left",
+                     border_style="bright_black", box=KOTAK)
 
-    def _layar(self, judul, isi, perintah):
+    def _layar(self, judul, isi, aksi, navigasi=()):
         self._hapus_layar()
         self.console.print(Panel(f"[bold cyan]Mini LMS[/]  [dim]|[/]  {MENU[self._menu]}  [dim]>[/]  {escape(judul)}",
                                  border_style="cyan", box=KOTAK))
@@ -100,7 +114,7 @@ class AplikasiTUI:
         self.console.print(kerangka)
         if self._pesan:
             self.console.print(Panel(self._pesan, border_style="bright_black", box=KOTAK))
-        self.console.print(self._bilah(perintah))
+        self.console.print(self._bilah(aksi, navigasi))
 
     def _input(self, label):
         return self.console.input(f"[bold]{escape(label)}:[/] ").strip()
@@ -116,7 +130,7 @@ class AplikasiTUI:
         halaman = 0
         while True:
             isi, halaman = self._tabel(kolom, [baris(x) for x in daftar], halaman)
-            self._layar(judul, isi, [("Nomor", "Pilih"), ("< >", "Halaman"), ("0", "Batal")])
+            self._layar(judul, isi, [("Nomor", "Pilih lalu Enter")], [("< >", "Halaman"), ("0", "Batal")])
             teks = self._input("Nomor")
             self._pesan = ""
             if teks == "0":
@@ -132,8 +146,8 @@ class AplikasiTUI:
         """Satu isian form. Diulang sampai valid; Enter memakai nilai lama."""
         while True:
             terisi = "\n".join(f"[dim]{escape(a)}:[/] {escape(b)}" for a, b in self._isian)
-            perintah = [(batal, "Batal")] + ([("Enter", f"Tetap '{lama}'")] if lama is not None else [])
-            self._layar("Form", terisi or "[dim]Isi data berikut.[/]", perintah)
+            self._layar("Form", terisi or "[dim]Isi data berikut.[/]",
+                        [("Enter", f"Tetap '{lama}'")] if lama is not None else [], [(batal, "Batal")])
             teks = self._input(label)
             self._pesan = ""
             if teks.lower() == batal:
@@ -260,7 +274,7 @@ class AplikasiTUI:
         halaman = 0
         while True:
             isi, halaman = self._tabel(kolom, baris, halaman)
-            self._layar(judul, Group(isi, escape(catatan)), [("Enter", "Kembali"), ("< >", "Halaman")])
+            self._layar(judul, Group(isi, escape(catatan)), [("Enter", "Kembali")], [("< >", "Halaman")])
             teks = self._input("Pilihan")
             if teks not in ("<", ">"):
                 return
@@ -396,9 +410,8 @@ class AplikasiTUI:
             try:
                 kolom, baris, aksi = self._halaman_menu()
                 isi, self._halaman = self._tabel(kolom, baris, self._halaman)
-                perintah = [(k, nama) for k, (nama, _) in aksi.items()] + \
-                           [("1-5", "Pindah menu"), ("< >", "Halaman"), ("0", "Keluar")]
-                self._layar("Daftar", isi, perintah)
+                perintah = [(k, nama) for k, (nama, _) in aksi.items()]
+                self._layar("Daftar", isi, perintah, [("1-5", "Pindah menu"), ("< >", "Halaman"), ("0", "Keluar")])
                 pilihan = self._input("Pilihan").lower()
                 self._pesan = ""
                 if pilihan == "0":
